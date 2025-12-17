@@ -1,0 +1,44 @@
+/* ChemiSketch Branding */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+
+:root {
+    /* Primary Colors - Scientific Blue */
+    --color-primary: #2563eb;
+    --color-primary-light: #3b82f6;
+    --color-primary-dark: #1d4ed8;
+    --color-primary-darker: #1e40af;
+
+    /* Surfaces */
+    --color-surface-primary-container: #eff6ff;
+
+    /* Typography */
+    --default-font-family: "Inter", system-ui, sans-serif;
+    --ui-font: var(--default-font-family);
+    --font-family-normal: var(--default-font-family);
+}
+
+/* Force override for specific Excalidraw classes if variables fail */
+.excalidraw {
+    font-family: var(--default-font-family) !important;
+}
+
+.excalidraw .App-toolbar-container button label,
+.excalidraw .dropdown-menu-item,
+.excalidraw .HintViewer,
+.excalidraw .stats {
+    font-family: var(--default-font-family) !important;
+}
+
+/* Dark Mode Overrides */
+.theme--dark {
+    --color-primary: #3b82f6;
+    --color-primary-light: #60a5fa;
+    --color-primary-dark: #2563eb;
+    --color-primary-darker: #1d4ed8;
+    --color-surface-primary-container: #1e293b;
+}
+
+/* Welcome Screen Styling (if using Excalidraw's welcome screen) */
+.excalidraw .welcome-screen-decor {
+    color: var(--color-primary);
+}
