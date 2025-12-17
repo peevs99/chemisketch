@@ -1,17 +1,17 @@
 /**
- * Kekule.js Dynamic Loader
+ * Kekule.js Loader
  * 
- * This module properly loads Kekule.js in a way that works in both
- * development and production builds with Vite.
- * 
- * SETUP REQUIRED:
- * 1. Copy node_modules/kekule/dist/ contents to public/kekule/
- * 2. This ensures Vite serves the files in production
+ * SIMPLIFIED VERSION: Since Kekule is loaded via <script> tag in index.html,
+ * this just waits for Kekule.Editor.Composer to be available.
  */
 
 // Track loading state
 let kekuleLoadPromise: Promise<void> | null = null;
 let isLoaded = false;
+
+// ============================================================================
+// Types
+// ============================================================================
 
 export interface KekuleGlobal {
     Editor: {
@@ -24,9 +24,7 @@ export interface KekuleGlobal {
     Render: {
         ChemObjPainter2D: new () => KekulePainter;
     };
-    Widget: {
-        // Widget utilities
-    };
+    Widget: Record<string, unknown>;
 }
 
 export interface KekuleComposer {
@@ -35,15 +33,12 @@ export interface KekuleComposer {
     addEventListener(event: string, callback: () => void): void;
     removeEventListener(event: string, callback: () => void): void;
     finalize(): void;
-
-    // Optional configuration methods
     setCommonToolButtons?(buttons: string[]): void;
     setChemToolButtons?(buttons: string[]): void;
     getExporter?(): KekuleExporter | null;
 }
 
 export interface KekuleChemObj {
-    // Chemical object (molecule, reaction, etc.)
     _type?: string;
 }
 
@@ -56,11 +51,17 @@ export interface KekuleExporter {
     exportToDataUri(mimeType: string): string;
 }
 
+// ============================================================================
+// Core Functions
+// ============================================================================
+
 /**
- * Check if Kekule.js is already loaded
+ * Get the Kekule global object (or null if not ready)
  */
-export function isKekuleLoaded(): boolean {
-    return isLoaded && typeof (window as unknown as { Kekule: KekuleGlobal }).Kekule !== 'undefined';
+export function getKekuleOrNull(): KekuleGlobal | null {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const win = window as any;
+    return win.Kekule || null;
 }
 
 /**
@@ -68,28 +69,26 @@ export function isKekuleLoaded(): boolean {
  * @throws Error if Kekule is not loaded
  */
 export function getKekule(): KekuleGlobal {
-    const kekule = (window as unknown as { Kekule: KekuleGlobal }).Kekule;
+    const kekule = getKekuleOrNull();
     if (!kekule) {
-        throw new Error('Kekule.js is not loaded. Call loadKekule() first.');
+        throw new Error('Kekule.js is not loaded.');
     }
     return kekule;
 }
 
 /**
- * Safely get Kekule without throwing
+ * Check if Kekule.js is fully loaded and ready
  */
-export function getKekuleOrNull(): KekuleGlobal | null {
-    return (window as unknown as { Kekule: KekuleGlobal }).Kekule || null;
+export function isKekuleLoaded(): boolean {
+    const kekule = getKekuleOrNull();
+    return isLoaded && !!kekule?.Editor?.Composer;
 }
 
 /**
- * Load Kekule.js dynamically
+ * Wait for Kekule.js to be fully initialized
  * 
- * This function:
- * 1. Loads the CSS stylesheet
- * 2. Loads the main JS file
- * 3. Waits for initialization
- * 4. Returns when Kekule is ready
+ * Since Kekule is loaded via script tag in index.html,
+ * this function polls until Kekule.Editor.Composer is available.
  */
 export async function loadKekule(): Promise<void> {
     // Return existing promise if already loading
@@ -98,129 +97,58 @@ export async function loadKekule(): Promise<void> {
     }
 
     // Return immediately if already loaded
-    if (isLoaded) {
+    if (isLoaded && isKekuleLoaded()) {
         return Promise.resolve();
     }
 
     kekuleLoadPromise = new Promise((resolve, reject) => {
-        // Configuration
-        const basePath = '/kekule';
-        const cssPath = `${basePath}/themes/default/kekule.css`;
-        const jsPath = `${basePath}/kekule.min.js`;
+        const maxWaitTime = 30000; // 30 seconds
+        const pollInterval = 100; // Check every 100ms
+        const startTime = Date.now();
 
-        // Track loading state
-        let cssLoaded = false;
-        let jsLoaded = false;
+        const checkKekule = () => {
+            const kekule = getKekuleOrNull();
 
-        const checkComplete = () => {
-            if (cssLoaded && jsLoaded) {
-                // Give Kekule a moment to initialize widgets
-                setTimeout(() => {
-                    const kekule = getKekuleOrNull();
-                    if (kekule && kekule.Editor?.Composer) {
-                        isLoaded = true;
-                        resolve();
-                    } else {
-                        reject(new Error('Kekule.js loaded but Editor.Composer not available'));
-                    }
-                }, 100);
+            // Debug logging (remove in production)
+            console.log('[loadKekule] Checking...', {
+                kekuleExists: !!kekule,
+                editorExists: !!kekule?.Editor,
+                composerExists: !!kekule?.Editor?.Composer,
+                elapsed: Date.now() - startTime
+            });
+
+            // Check if fully loaded
+            if (kekule?.Editor?.Composer) {
+                console.log('[loadKekule] Kekule.js is ready!');
+                isLoaded = true;
+                resolve();
+                return;
             }
+
+            // Check timeout
+            if (Date.now() - startTime > maxWaitTime) {
+                const errorMsg = kekule
+                    ? 'Kekule.js loaded but Editor.Composer not available. Check if kekule.min.js includes the Editor module.'
+                    : 'Kekule.js failed to load. Check that /kekule/kekule.min.js exists and loads without errors.';
+                reject(new Error(errorMsg));
+                return;
+            }
+
+            // Keep polling
+            setTimeout(checkKekule, pollInterval);
         };
 
-        // Start polling for Kekule availability as a backup
-        const checkInterval = setInterval(() => {
-            const kekule = getKekuleOrNull();
-            if (kekule && kekule.Editor && kekule.Editor.Composer) {
-                clearInterval(checkInterval);
-                isLoaded = true;
-                // Ensure CSS is at least requested
-                if (!cssLoaded) {
-                    console.warn("Kekule JS loaded via polling before CSS event");
-                }
-                resolve();
-            }
-        }, 500);
-
-        // -------- Load CSS --------
-        const existingCss = document.querySelector(`link[href="${cssPath}"]`);
-        if (existingCss) {
-            cssLoaded = true;
-        } else {
-            const css = document.createElement('link');
-            css.rel = 'stylesheet';
-            css.href = cssPath;
-            css.onload = () => {
-                console.log("Kekule CSS loaded");
-                cssLoaded = true;
-                checkComplete();
-            };
-            css.onerror = () => {
-                console.warn('Failed to load Kekule CSS, continuing anyway...');
-                cssLoaded = true;
-                checkComplete();
-            };
-            document.head.appendChild(css);
-        }
-
-        // -------- Load JS --------
-        const existingJs = document.querySelector(`script[src="${jsPath}"]`);
-        if (existingJs) {
-            // Already loading or loaded
-            if (getKekuleOrNull()) {
-                jsLoaded = true;
-                checkComplete();
-            } else {
-                // Wait for it to finish loading
-                existingJs.addEventListener('load', () => {
-                    console.log("Kekule JS (existing) loaded");
-                    jsLoaded = true;
-                    checkComplete();
-                });
-            }
-        } else {
-            const script = document.createElement('script');
-            script.src = jsPath;
-            script.async = true;
-
-            script.onload = () => {
-                console.log("Kekule JS loaded");
-                jsLoaded = true;
-                checkComplete();
-            };
-
-            script.onerror = () => {
-                clearInterval(checkInterval); // Stop polling on error
-                reject(new Error(
-                    `Failed to load Kekule.js from ${jsPath}. ` +
-                    `Make sure you've copied node_modules/kekule/dist/ to public/kekule/`
-                ));
-            };
-
-            document.head.appendChild(script);
-        }
-
-        // If CSS was already loaded, check immediately
-        if (cssLoaded && !jsLoaded) {
-            // Just waiting for JS
-        } else if (cssLoaded && jsLoaded) {
-            checkComplete();
-        }
-
-        // Timeout safety
-        setTimeout(() => {
-            clearInterval(checkInterval);
-            if (!isLoaded) {
-                reject(new Error('Kekule.js loading timed out after 30 seconds'));
-            }
-        }, 30000);
+        // Start polling
+        checkKekule();
     });
 
     return kekuleLoadPromise;
 }
 
-/**
- * React hook for loading Kekule.js
- */
+// ============================================================================
+// React Hook
+// ============================================================================
+
 import { useState, useEffect } from 'react';
 
 interface UseKekuleResult {
@@ -267,19 +195,18 @@ export function useKekule(): UseKekuleResult {
     return state;
 }
 
+// ============================================================================
+// Utility Functions
+// ============================================================================
+
 /**
  * Convert MOL file to SVG string
  */
 export function molToSvg(molData: string): string {
     const kekule = getKekule();
-
     try {
         const mol = kekule.IO.loadMimeData(molData, 'chemical/x-mdl-molfile');
-        if (!mol) {
-            throw new Error('Failed to parse MOL data');
-        }
-
-        // Use Kekule's export to SVG
+        if (!mol) throw new Error('Failed to parse MOL data');
         return kekule.IO.saveMimeData(mol, 'image/svg+xml');
     } catch (error) {
         console.error('molToSvg error:', error);
@@ -292,13 +219,9 @@ export function molToSvg(molData: string): string {
  */
 export function smilesToMol(smiles: string): string {
     const kekule = getKekule();
-
     try {
         const mol = kekule.IO.loadMimeData(smiles, 'chemical/x-daylight-smiles');
-        if (!mol) {
-            throw new Error('Failed to parse SMILES');
-        }
-
+        if (!mol) throw new Error('Failed to parse SMILES');
         return kekule.IO.saveMimeData(mol, 'chemical/x-mdl-molfile');
     } catch (error) {
         console.error('smilesToMol error:', error);

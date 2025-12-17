@@ -259,56 +259,79 @@ const KekuleWrapper = forwardRef<KekuleWrapperRef, KekuleWrapperProps>(
                 // Clear container
                 containerRef.current.innerHTML = '';
 
-                // Create composer
-                const composer = new kekule.Editor.Composer(containerRef.current);
-                composerRef.current = composer;
-
-                // Configure composer (optional methods may not exist in all versions)
-                if (typeof composer.setCommonToolButtons === 'function') {
-                    composer.setCommonToolButtons([
-                        'newDoc', 'loadData', 'saveData', 'undo', 'redo', 'copy', 'cut', 'paste',
-                        'zoomIn', 'zoomOut', 'resetZoom', 'config',
-                    ]);
-                }
-
-                if (typeof composer.setChemToolButtons === 'function') {
-                    composer.setChemToolButtons([
-                        'manipulate', 'erase', 'bond', 'atomAndFormula', 'ring', 'charge',
-                        'glyph', 'textAndImage',
-                    ]);
-                }
-
-                // Set up change listener
-                if (onMolChange) {
-                    changeListenerRef.current = () => {
-                        try {
-                            const mol = composer.getChemObj();
-                            if (mol) {
-                                const molData = kekule.IO.saveMimeData(mol, "chemical/x-mdl-molfile");
-                                onMolChange(molData);
-                            }
-                        } catch (err) {
-                            console.error("Change listener error:", err);
-                        }
-                    };
-                    composer.addEventListener("valueChange", changeListenerRef.current);
-                }
-
-                // Load initial data
-                if (initialMolData) {
+                // Small delay for Kekule's widget system to fully initialize (100ms vs original 1000ms)
+                setTimeout(() => {
                     try {
-                        const mol = kekule.IO.loadMimeData(initialMolData, "chemical/x-mdl-molfile");
-                        composer.setChemObj(mol);
-                    } catch (err) {
-                        console.warn("Failed to load initial MOL data:", err);
-                    }
-                }
+                        if (!containerRef.current) return;
 
-                // Mark as ready
-                setStatus('ready');
-                onReady?.();
+                        // Check if element is valid
+                        if (containerRef.current.clientWidth === 0) {
+                            console.warn("KekuleWrapper: Container width is 0, this might cause rendering issues");
+                        }
+
+                        // Create composer
+                        console.log("KekuleWrapper: Creating Composer instance...");
+                        const composer = new kekule.Editor.Composer(containerRef.current);
+                        composerRef.current = composer;
+
+                        // Configure composer (optional methods may not exist in all versions)
+                        // NOTE: Custom toolbar config disabled - was causing getPreferredWidgetClass error
+                        // The Composer will use its default toolbar configuration instead
+                        /*
+                        if (typeof composer.setCommonToolButtons === 'function') {
+                            composer.setCommonToolButtons([
+                                'newDoc', 'loadData', 'saveData', 'undo', 'redo', 'copy', 'cut', 'paste',
+                                'zoomIn', 'zoomOut', 'resetZoom', 'config',
+                            ]);
+                        }
+
+                        if (typeof composer.setChemToolButtons === 'function') {
+                            composer.setChemToolButtons([
+                                'manipulate', 'erase', 'bond', 'atomAndFormula', 'ring', 'charge',
+                                'glyph', 'textAndImage',
+                            ]);
+                        }
+                        */
+
+                        // Set up change listener
+                        if (onMolChange) {
+                            changeListenerRef.current = () => {
+                                try {
+                                    const mol = composer.getChemObj();
+                                    if (mol) {
+                                        const molData = kekule.IO.saveMimeData(mol, "chemical/x-mdl-molfile");
+                                        onMolChange(molData);
+                                    }
+                                } catch (err) {
+                                    console.error("Change listener error:", err);
+                                }
+                            };
+                            composer.addEventListener("valueChange", changeListenerRef.current);
+                        }
+
+                        // Load initial data
+                        if (initialMolData) {
+                            try {
+                                const mol = kekule.IO.loadMimeData(initialMolData, "chemical/x-mdl-molfile");
+                                composer.setChemObj(mol);
+                            } catch (err) {
+                                console.warn("Failed to load initial MOL data:", err);
+                            }
+                        }
+
+                        setStatus('ready');
+                        onReady?.();
+                    } catch (initErr) {
+                        const errorMessage = initErr instanceof Error ? initErr.message : String(initErr);
+                        console.error("Kekule instantiation error:", initErr);
+                        setError(errorMessage);
+                        setStatus('error');
+                        onError?.(initErr instanceof Error ? initErr : new Error(errorMessage));
+                    }
+                }, 100);
 
             } catch (err) {
+                // This catches loadKekule errors or Kekule.Editor.Composer not available
                 const errorMessage = err instanceof Error ? err.message : String(err);
                 console.error("Kekule initialization error:", err);
                 setError(errorMessage);
@@ -347,21 +370,6 @@ const KekuleWrapper = forwardRef<KekuleWrapperRef, KekuleWrapperProps>(
         const normalizedWidth = typeof width === 'number' ? `${width}px` : width;
         const normalizedHeight = typeof height === 'number' ? `${height}px` : height;
 
-        if (status === 'loading') {
-            return <LoadingState width={normalizedWidth} height={normalizedHeight} />;
-        }
-
-        if (status === 'error') {
-            return (
-                <ErrorState
-                    error={error || 'Unknown error'}
-                    width={normalizedWidth}
-                    height={normalizedHeight}
-                    onRetry={initializeEditor}
-                />
-            );
-        }
-
         return (
             <div
                 className={className}
@@ -372,6 +380,7 @@ const KekuleWrapper = forwardRef<KekuleWrapperRef, KekuleWrapperProps>(
                     ...style,
                 }}
             >
+                {/* The Kekule Container - Always rendered so ref is available */}
                 <div
                     ref={containerRef}
                     style={{
@@ -380,8 +389,28 @@ const KekuleWrapper = forwardRef<KekuleWrapperRef, KekuleWrapperProps>(
                         border: '1px solid #e5e7eb',
                         borderRadius: '8px',
                         overflow: 'hidden',
+                        visibility: status === 'ready' ? 'visible' : 'hidden', // Hide until ready
                     }}
                 />
+
+                {/* Loading Overlay */}
+                {status === 'loading' && (
+                    <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 10 }}>
+                        <LoadingState width="100%" height="100%" />
+                    </div>
+                )}
+
+                {/* Error Overlay */}
+                {status === 'error' && (
+                    <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', zIndex: 10 }}>
+                        <ErrorState
+                            error={error || 'Unknown error'}
+                            width="100%"
+                            height="100%"
+                            onRetry={initializeEditor}
+                        />
+                    </div>
+                )}
             </div>
         );
     }
