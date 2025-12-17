@@ -1,147 +1,385 @@
-import { useEffect, useRef, useImperativeHandle, forwardRef, useState } from "react";
+/**
+ * KekuleWrapper - A React wrapper for Kekule.js chemical editor
+ * 
+ * This component provides a clean interface for embedding the Kekule.js
+ * Composer widget in a React application.
+ */
+
+import { useEffect, useRef, useImperativeHandle, forwardRef, useState, useCallback } from "react";
+import { loadKekule, getKekule, type KekuleComposer, type KekuleGlobal } from "../../lib/loadKekule";
+
+// ============================================================================
+// Types
+// ============================================================================
 
 export interface KekuleWrapperRef {
+    /** Get the current molecule as a MOL file string */
     getMolData: () => string;
-    getSVG: () => string;
+    /** Get the current molecule as an SVG string */
+    getSvg: () => string;
+    /** Load a molecule from a MOL file string */
     loadMolData: (molString: string) => void;
+    /** Clear the editor */
     clear: () => void;
+    /** Check if the editor is ready */
+    isReady: () => boolean;
+    /** Get the raw Composer instance (use with caution) */
+    getComposer: () => KekuleComposer | null;
 }
 
-interface KekuleWrapperProps {
-    width?: string;
-    height?: string;
+export interface KekuleWrapperProps {
+    /** Width of the editor (CSS value) */
+    width?: string | number;
+    /** Height of the editor (CSS value) */
+    height?: string | number;
+    /** Initial MOL data to load */
+    initialMolData?: string;
+    /** Callback when molecule changes */
     onMolChange?: (molData: string) => void;
+    /** Callback when editor is ready */
+    onReady?: () => void;
+    /** Callback when an error occurs */
+    onError?: (error: Error) => void;
+    /** Custom class name for the container */
+    className?: string;
+    /** Custom styles for the container */
+    style?: React.CSSProperties;
 }
 
-// Use Kekule from window (loaded via script tag in index.html)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const getKekule = (): any => (window as any).Kekule;
+// ============================================================================
+// Loading Component
+// ============================================================================
+
+function LoadingState({ width, height }: { width: string | number; height: string | number }) {
+    return (
+        <div
+            style={{
+                width,
+                height,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: '#f9fafb',
+                border: '1px solid #e5e7eb',
+                borderRadius: '8px',
+                color: '#6b7280',
+                fontFamily: 'Inter, system-ui, sans-serif',
+            }}
+        >
+            <div style={{ textAlign: 'center' }}>
+                <div
+                    style={{
+                        width: 32,
+                        height: 32,
+                        border: '3px solid #e5e7eb',
+                        borderTopColor: '#2563eb',
+                        borderRadius: '50%',
+                        animation: 'spin 1s linear infinite',
+                        margin: '0 auto 12px',
+                    }}
+                />
+                <div>Loading Chemistry Editor...</div>
+            </div>
+            <style>{`
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+        </div>
+    );
+}
+
+// ============================================================================
+// Error Component
+// ============================================================================
+
+function ErrorState({
+    error,
+    width,
+    height,
+    onRetry
+}: {
+    error: string;
+    width: string | number;
+    height: string | number;
+    onRetry?: () => void;
+}) {
+    return (
+        <div
+            style={{
+                width,
+                height,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: '#fef2f2',
+                border: '1px solid #fecaca',
+                borderRadius: '8px',
+                color: '#dc2626',
+                fontFamily: 'Inter, system-ui, sans-serif',
+                padding: 20,
+            }}
+        >
+            <div style={{ textAlign: 'center', maxWidth: 400 }}>
+                <div style={{ fontSize: 24, marginBottom: 8 }}>⚠️</div>
+                <div style={{ fontWeight: 600, marginBottom: 8 }}>Failed to Load Editor</div>
+                <div style={{ fontSize: 14, color: '#991b1b', marginBottom: 16 }}>{error}</div>
+                {onRetry && (
+                    <button
+                        onClick={onRetry}
+                        style={{
+                            padding: '8px 16px',
+                            backgroundColor: '#dc2626',
+                            color: 'white',
+                            border: 'none',
+                            borderRadius: 6,
+                            cursor: 'pointer',
+                            fontFamily: 'inherit',
+                        }}
+                    >
+                        Retry
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+}
+
+// ============================================================================
+// Main Component
+// ============================================================================
 
 const KekuleWrapper = forwardRef<KekuleWrapperRef, KekuleWrapperProps>(
-    ({ width = "100%", height = "400px", onMolChange }, ref) => {
+    (
+        {
+            width = "100%",
+            height = 400,
+            initialMolData,
+            onMolChange,
+            onReady,
+            onError,
+            className,
+            style,
+        },
+        ref
+    ) => {
+        // Refs
         const containerRef = useRef<HTMLDivElement>(null);
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const composerRef = useRef<any>(null);
-        const [isReady, setIsReady] = useState(false);
+        const composerRef = useRef<KekuleComposer | null>(null);
+        const changeListenerRef = useRef<(() => void) | null>(null);
+
+        // State
+        const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
         const [error, setError] = useState<string | null>(null);
+
+        // ========================================================================
+        // Imperative Handle
+        // ========================================================================
 
         useImperativeHandle(ref, () => ({
             getMolData: () => {
-                const Kekule = getKekule();
-                if (composerRef.current && Kekule) {
-                    const mol = composerRef.current.getChemObj();
-                    if (mol) {
-                        return Kekule.IO.saveMimeData(mol, "chemical/x-mdl-molfile");
-                    }
+                try {
+                    const kekule = getKekule();
+                    const composer = composerRef.current;
+                    if (!composer) return "";
+
+                    const mol = composer.getChemObj();
+                    if (!mol) return "";
+
+                    return kekule.IO.saveMimeData(mol, "chemical/x-mdl-molfile");
+                } catch (err) {
+                    console.error("getMolData error:", err);
+                    return "";
                 }
-                return "";
             },
-            getSVG: () => {
-                const Kekule = getKekule();
-                if (composerRef.current && Kekule) {
-                    const mol = composerRef.current.getChemObj();
-                    if (mol) {
-                        const painter = new Kekule.Render.ChemObjPainter2D();
-                        painter.setChemObj(mol);
-                        const svg = painter.draw2D(null, { renderType: "svg" });
-                        return svg?.outerHTML || "";
-                    }
+
+            getSvg: () => {
+                try {
+                    const kekule = getKekule();
+                    const composer = composerRef.current;
+                    if (!composer) return "";
+
+                    const mol = composer.getChemObj();
+                    if (!mol) return "";
+
+                    // Use Kekule's IO system for SVG export
+                    return kekule.IO.saveMimeData(mol, "image/svg+xml");
+                } catch (err) {
+                    console.error("getSvg error:", err);
+                    return "";
                 }
-                return "";
             },
+
             loadMolData: (molString: string) => {
-                const Kekule = getKekule();
-                if (composerRef.current && molString && Kekule) {
-                    const mol = Kekule.IO.loadMimeData(molString, "chemical/x-mdl-molfile");
-                    composerRef.current.setChemObj(mol);
+                try {
+                    const kekule = getKekule();
+                    const composer = composerRef.current;
+                    if (!composer || !molString) return;
+
+                    const mol = kekule.IO.loadMimeData(molString, "chemical/x-mdl-molfile");
+                    composer.setChemObj(mol);
+                } catch (err) {
+                    console.error("loadMolData error:", err);
                 }
             },
+
             clear: () => {
-                if (composerRef.current) {
-                    composerRef.current.setChemObj(null);
+                const composer = composerRef.current;
+                if (composer) {
+                    composer.setChemObj(null);
                 }
             },
+
+            isReady: () => status === 'ready' && composerRef.current !== null,
+
+            getComposer: () => composerRef.current,
         }));
 
-        useEffect(() => {
+        // ========================================================================
+        // Initialization
+        // ========================================================================
+
+        const initializeEditor = useCallback(async () => {
             if (!containerRef.current) return;
 
-            // Delay initialization to ensure Kekule widget system is ready
-            const timer = setTimeout(() => {
-                const Kekule = getKekule();
+            try {
+                setStatus('loading');
+                setError(null);
 
-                if (!Kekule) {
-                    setError("Kekule.js not loaded. Check index.html script tag.");
-                    return;
+                // Load Kekule.js
+                await loadKekule();
+
+                // Get Kekule global
+                const kekule: KekuleGlobal = getKekule();
+
+                if (!kekule.Editor?.Composer) {
+                    throw new Error("Kekule.Editor.Composer is not available");
                 }
 
-                if (!Kekule.Editor?.Composer) {
-                    setError("Kekule.Editor.Composer not available.");
-                    return;
+                // Clear container
+                containerRef.current.innerHTML = '';
+
+                // Create composer
+                const composer = new kekule.Editor.Composer(containerRef.current);
+                composerRef.current = composer;
+
+                // Configure composer (optional methods may not exist in all versions)
+                if (typeof composer.setCommonToolButtons === 'function') {
+                    composer.setCommonToolButtons([
+                        'newDoc', 'loadData', 'saveData', 'undo', 'redo', 'copy', 'cut', 'paste',
+                        'zoomIn', 'zoomOut', 'resetZoom', 'config',
+                    ]);
                 }
 
-                try {
-                    // Initialize Kekule Composer directly
-                    const composer = new Kekule.Editor.Composer(containerRef.current);
-                    composerRef.current = composer;
+                if (typeof composer.setChemToolButtons === 'function') {
+                    composer.setChemToolButtons([
+                        'manipulate', 'erase', 'bond', 'atomAndFormula', 'ring', 'charge',
+                        'glyph', 'textAndImage',
+                    ]);
+                }
 
-                    // Note: setCommonToolButtons/setChemToolButtons removed temporarily
-                    // to isolate Composer initialization issue
-
-                    // Set up change listener
-                    if (onMolChange) {
-                        composer.addEventListener("valueChange", () => {
+                // Set up change listener
+                if (onMolChange) {
+                    changeListenerRef.current = () => {
+                        try {
                             const mol = composer.getChemObj();
                             if (mol) {
-                                const molData = Kekule.IO.saveMimeData(mol, "chemical/x-mdl-molfile");
+                                const molData = kekule.IO.saveMimeData(mol, "chemical/x-mdl-molfile");
                                 onMolChange(molData);
                             }
-                        });
-                    }
-
-                    setIsReady(true);
-                } catch (err) {
-                    console.error("Failed to initialize Kekule Composer:", err);
-                    setError(err instanceof Error ? err.message : String(err));
+                        } catch (err) {
+                            console.error("Change listener error:", err);
+                        }
+                    };
+                    composer.addEventListener("valueChange", changeListenerRef.current);
                 }
-            }, 500); // Give Kekule time to fully initialize widgets
 
+                // Load initial data
+                if (initialMolData) {
+                    try {
+                        const mol = kekule.IO.loadMimeData(initialMolData, "chemical/x-mdl-molfile");
+                        composer.setChemObj(mol);
+                    } catch (err) {
+                        console.warn("Failed to load initial MOL data:", err);
+                    }
+                }
+
+                // Mark as ready
+                setStatus('ready');
+                onReady?.();
+
+            } catch (err) {
+                const errorMessage = err instanceof Error ? err.message : String(err);
+                console.error("Kekule initialization error:", err);
+                setError(errorMessage);
+                setStatus('error');
+                onError?.(err instanceof Error ? err : new Error(errorMessage));
+            }
+        }, [initialMolData, onMolChange, onReady, onError]);
+
+        // ========================================================================
+        // Effects
+        // ========================================================================
+
+        useEffect(() => {
+            initializeEditor();
+
+            // Cleanup
             return () => {
-                clearTimeout(timer);
                 if (composerRef.current) {
                     try {
+                        if (changeListenerRef.current) {
+                            composerRef.current.removeEventListener("valueChange", changeListenerRef.current);
+                        }
                         composerRef.current.finalize();
-                    } catch {
-                        // Ignore cleanup errors
+                    } catch (err) {
+                        console.warn("Cleanup error:", err);
                     }
                     composerRef.current = null;
                 }
             };
-        }, [onMolChange]);
+        }, [initializeEditor]);
 
-        if (error) {
+        // ========================================================================
+        // Render
+        // ========================================================================
+
+        const normalizedWidth = typeof width === 'number' ? `${width}px` : width;
+        const normalizedHeight = typeof height === 'number' ? `${height}px` : height;
+
+        if (status === 'loading') {
+            return <LoadingState width={normalizedWidth} height={normalizedHeight} />;
+        }
+
+        if (status === 'error') {
             return (
-                <div style={{ width, height, border: "1px solid red", padding: "20px", color: "red" }}>
-                    Error: {error}
-                </div>
+                <ErrorState
+                    error={error || 'Unknown error'}
+                    width={normalizedWidth}
+                    height={normalizedHeight}
+                    onRetry={initializeEditor}
+                />
             );
         }
 
         return (
-            <div style={{ position: "relative", width, height }}>
-                {!isReady && (
-                    <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)" }}>
-                        Loading Kekule.js...
-                    </div>
-                )}
+            <div
+                className={className}
+                style={{
+                    position: 'relative',
+                    width: normalizedWidth,
+                    height: normalizedHeight,
+                    ...style,
+                }}
+            >
                 <div
                     ref={containerRef}
                     style={{
-                        width: "100%",
-                        height: "100%",
-                        border: "1px solid #ddd",
-                        borderRadius: "4px",
-                        visibility: isReady ? "visible" : "hidden",
+                        width: '100%',
+                        height: '100%',
+                        border: '1px solid #e5e7eb',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
                     }}
                 />
             </div>
@@ -152,3 +390,4 @@ const KekuleWrapper = forwardRef<KekuleWrapperRef, KekuleWrapperProps>(
 KekuleWrapper.displayName = "KekuleWrapper";
 
 export { KekuleWrapper };
+export default KekuleWrapper;

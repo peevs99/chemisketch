@@ -1,44 +1,292 @@
-/* ChemiSketch Branding */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+/* ==========================================================================
+   ChemiSketch Theme - Proper Excalidraw CSS Overrides
+   ==========================================================================
+   
+   IMPORTANT: Excalidraw uses specific CSS variable names. This file provides
+   the correct overrides based on Excalidraw's actual source code.
+   
+   Reference: https://docs.excalidraw.com/docs/@excalidraw/excalidraw/customizing-styles
+   ========================================================================== */
+
+/* Google Fonts - Inter for scientific/professional look */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+/* ==========================================================================
+   CSS Custom Properties (Design Tokens)
+   ========================================================================== */
 
 :root {
-    /* Primary Colors - Scientific Blue */
-    --color-primary: #2563eb;
-    --color-primary-light: #3b82f6;
-    --color-primary-dark: #1d4ed8;
-    --color-primary-darker: #1e40af;
+    /* ChemiSketch Brand Colors */
+    --chemisketch-blue-50: #eff6ff;
+    --chemisketch-blue-100: #dbeafe;
+    --chemisketch-blue-200: #bfdbfe;
+    --chemisketch-blue-300: #93c5fd;
+    --chemisketch-blue-400: #60a5fa;
+    --chemisketch-blue-500: #3b82f6;
+    --chemisketch-blue-600: #2563eb;
+    --chemisketch-blue-700: #1d4ed8;
+    --chemisketch-blue-800: #1e40af;
+    --chemisketch-blue-900: #1e3a8a;
 
-    /* Surfaces */
-    --color-surface-primary-container: #eff6ff;
+    /* Primary = Blue 600 */
+    --chemisketch-primary: var(--chemisketch-blue-600);
+    --chemisketch-primary-hover: var(--chemisketch-blue-700);
+    --chemisketch-primary-active: var(--chemisketch-blue-800);
+    --chemisketch-primary-light: var(--chemisketch-blue-500);
 
     /* Typography */
-    --default-font-family: "Inter", system-ui, sans-serif;
-    --ui-font: var(--default-font-family);
-    --font-family-normal: var(--default-font-family);
+    --chemisketch-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
-/* Force override for specific Excalidraw classes if variables fail */
+/* ==========================================================================
+   Excalidraw Core Variable Overrides
+   ==========================================================================
+   
+   These are the ACTUAL variable names used by Excalidraw v0.18.x
+   Using !important to override inline styles set by the library
+   ========================================================================== */
+
 .excalidraw {
-    font-family: var(--default-font-family) !important;
+    /* -------- Primary/Brand Colors -------- */
+    --color-primary: var(--chemisketch-primary) !important;
+    --color-primary-darker: var(--chemisketch-primary-hover) !important;
+    --color-primary-darkest: var(--chemisketch-primary-active) !important;
+    --color-primary-light: var(--chemisketch-primary-light) !important;
+
+    /* Selection highlight */
+    --color-selection: rgba(37, 99, 235, 0.15) !important;
+
+    /* -------- Typography -------- */
+    --ui-font: var(--chemisketch-font-sans) !important;
+
+    /* Force the font on the root element */
+    font-family: var(--chemisketch-font-sans) !important;
 }
 
-.excalidraw .App-toolbar-container button label,
+/* ==========================================================================
+   Component-Level Font Overrides
+   ==========================================================================
+   
+   Excalidraw sets fonts at multiple levels. We need to override each one.
+   ========================================================================== */
+
+/* All text in Excalidraw */
+.excalidraw,
+.excalidraw * {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* Toolbar labels */
+.excalidraw .ToolIcon_type_button,
+.excalidraw .ToolIcon_type_button label {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* Menu items */
+.excalidraw .dropdown-menu,
 .excalidraw .dropdown-menu-item,
+.excalidraw .context-menu-item {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* Sidebar */
+.excalidraw .sidebar,
+.excalidraw .sidebar * {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* Modals and dialogs */
+.excalidraw .Modal,
+.excalidraw .Modal * {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* Hints and tooltips */
 .excalidraw .HintViewer,
+.excalidraw .Tooltip {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* Stats panel */
+.excalidraw .Stats,
 .excalidraw .stats {
-    font-family: var(--default-font-family) !important;
+    font-family: var(--chemisketch-font-sans) !important;
 }
 
-/* Dark Mode Overrides */
-.theme--dark {
-    --color-primary: #3b82f6;
-    --color-primary-light: #60a5fa;
-    --color-primary-dark: #2563eb;
-    --color-primary-darker: #1d4ed8;
-    --color-surface-primary-container: #1e293b;
+/* Input fields */
+.excalidraw input,
+.excalidraw textarea,
+.excalidraw select {
+    font-family: var(--chemisketch-font-sans) !important;
 }
 
-/* Welcome Screen Styling (if using Excalidraw's welcome screen) */
-.excalidraw .welcome-screen-decor {
-    color: var(--color-primary);
+/* Buttons */
+.excalidraw button {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+/* ==========================================================================
+   Welcome Screen Branding
+   ========================================================================== */
+
+.excalidraw .welcome-screen-center {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+.excalidraw .welcome-screen-center__heading {
+    color: var(--chemisketch-primary) !important;
+    font-family: var(--chemisketch-font-sans) !important;
+    font-weight: 600 !important;
+}
+
+.excalidraw .welcome-screen-center__heading__title {
+    color: var(--chemisketch-primary) !important;
+}
+
+/* Welcome screen menu items */
+.excalidraw .welcome-screen-menu-item {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+.excalidraw .welcome-screen-menu-item:hover {
+    background-color: var(--chemisketch-blue-50) !important;
+}
+
+/* ==========================================================================
+   Main Menu Branding
+   ========================================================================== */
+
+.excalidraw .main-menu-trigger {
+    font-family: var(--chemisketch-font-sans) !important;
+}
+
+.excalidraw .main-menu-trigger:hover {
+    color: var(--chemisketch-primary) !important;
+}
+
+/* ==========================================================================
+   Button Styling (Primary Actions)
+   ========================================================================== */
+
+/* Primary buttons should use brand color */
+.excalidraw .Dialog__action-button--primary,
+.excalidraw button[data-variant="primary"] {
+    background-color: var(--chemisketch-primary) !important;
+    border-color: var(--chemisketch-primary) !important;
+}
+
+.excalidraw .Dialog__action-button--primary:hover,
+.excalidraw button[data-variant="primary"]:hover {
+    background-color: var(--chemisketch-primary-hover) !important;
+    border-color: var(--chemisketch-primary-hover) !important;
+}
+
+/* ==========================================================================
+   Dark Mode Overrides
+   ========================================================================== */
+
+.excalidraw.theme--dark {
+    --color-primary: var(--chemisketch-blue-400) !important;
+    --color-primary-darker: var(--chemisketch-blue-500) !important;
+    --color-primary-darkest: var(--chemisketch-blue-600) !important;
+    --color-primary-light: var(--chemisketch-blue-300) !important;
+    --color-selection: rgba(96, 165, 250, 0.2) !important;
+}
+
+.excalidraw.theme--dark .welcome-screen-center__heading {
+    color: var(--chemisketch-blue-400) !important;
+}
+
+/* ==========================================================================
+   ChemiSketch Custom Logo Styling
+   ========================================================================== */
+
+.chemisketch-logo {
+    color: var(--chemisketch-primary);
+    transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.chemisketch-logo:hover {
+    transform: scale(1.05);
+    color: var(--chemisketch-primary-hover);
+}
+
+/* ==========================================================================
+   Chemistry Sidebar (Future)
+   ========================================================================== */
+
+.chemisketch-sidebar {
+    font-family: var(--chemisketch-font-sans);
+    background: var(--chemisketch-blue-50);
+    border-left: 1px solid var(--chemisketch-blue-200);
+}
+
+.chemisketch-sidebar__header {
+    font-weight: 600;
+    color: var(--chemisketch-blue-800);
+    padding: 16px;
+    border-bottom: 1px solid var(--chemisketch-blue-200);
+}
+
+/* ==========================================================================
+   Chemistry Modal (Future)
+   ========================================================================== */
+
+.chemisketch-modal__overlay {
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+}
+
+.chemisketch-modal__content {
+    font-family: var(--chemisketch-font-sans);
+    border-radius: 12px;
+    box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.chemisketch-modal__header {
+    font-weight: 600;
+    font-size: 1.25rem;
+    color: var(--chemisketch-blue-900);
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--chemisketch-blue-100);
+}
+
+.chemisketch-modal__footer {
+    padding: 16px 24px;
+    border-top: 1px solid var(--chemisketch-blue-100);
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+}
+
+/* ==========================================================================
+   Utility Classes
+   ========================================================================== */
+
+.chemisketch-btn {
+    font-family: var(--chemisketch-font-sans);
+    font-weight: 500;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.chemisketch-btn--primary {
+    background: var(--chemisketch-primary);
+    color: white;
+}
+
+.chemisketch-btn--primary:hover {
+    background: var(--chemisketch-primary-hover);
+}
+
+.chemisketch-btn--secondary {
+    background: var(--chemisketch-blue-100);
+    color: var(--chemisketch-blue-700);
+}
+
+.chemisketch-btn--secondary:hover {
+    background: var(--chemisketch-blue-200);
 }

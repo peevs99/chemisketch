@@ -6,13 +6,14 @@
   <link rel="icon" type="image/svg+xml" href="/vite.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>chemisketch</title>
+  <!-- Kekule.js (loaded from public/kekule) -->
+  <link rel="stylesheet" href="/kekule/themes/default/kekule.css" />
+  <script src="/kekule/kekule.min.js"></script>
 </head>
 
 <body>
   <div id="root"></div>
-  <!-- Load Kekule.js before React app to ensure window.Kekule is available -->
-  <script src="/node_modules/kekule/dist/kekule.js"></script>
-  <link rel="stylesheet" href="/node_modules/kekule/dist/themes/default/kekule.css">
+
   <script type="module" src="/src/main.tsx"></script>
 </body>
 

@@ -17,7 +17,7 @@ export default function TestKekule() {
 
     const handleGetSVG = () => {
         if (kekuleRef.current) {
-            const svg = kekuleRef.current.getSVG();
+            const svg = kekuleRef.current.getSvg();
             setSvgData(svg);
             console.log("SVG Data:", svg);
         }
@@ -41,7 +41,7 @@ export default function TestKekule() {
                     ref={kekuleRef}
                     width="800px"
                     height="500px"
-                    onMolChange={(mol) => console.log("Molecule changed:", mol)}
+                    onMolChange={(mol: string) => console.log("Molecule changed:", mol)}
                 />
             </div>
 
